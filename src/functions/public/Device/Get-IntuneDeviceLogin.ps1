@@ -123,9 +123,14 @@ function Get-IntuneDeviceLogin {
     begin {
         $baseUri = 'https://graph.microsoft.com/beta/deviceManagement/managedDevices'
         $results = [System.Collections.Generic.List[PSCustomObject]]::new()
+        $emitResults = {
+            $results | Sort-Object -Property { $_.LastLogonDateTime.ToUniversalTime() } -Descending
+            $results.Clear()
+        }
     }
 
     process {
+        try {
         switch ($PSCmdlet.ParameterSetName) {
             'ById' {
                 Write-Verbose -Message "Resolving usersLoggedOn for device id: $DeviceId"
@@ -142,6 +147,7 @@ function Get-IntuneDeviceLogin {
                             [System.Management.Automation.ErrorCategory]::ObjectNotFound,
                             $DeviceId
                         )
+                        if ($ErrorActionPreference -eq 'Stop') { & $emitResults }
                         $PSCmdlet.WriteError($ErrorRecord)
                         return
                     }
@@ -153,6 +159,7 @@ function Get-IntuneDeviceLogin {
                         [System.Management.Automation.ErrorCategory]::NotSpecified,
                         $DeviceId
                     )
+                    & $emitResults
                     $PSCmdlet.ThrowTerminatingError($ErrorRecord)
                 }
 
@@ -164,6 +171,7 @@ function Get-IntuneDeviceLogin {
                         [System.Management.Automation.ErrorCategory]::ObjectNotFound,
                         $DeviceId
                     )
+                    if ($ErrorActionPreference -eq 'Stop') { & $emitResults }
                     $PSCmdlet.WriteError($ErrorRecord)
                     return
                 }
@@ -200,6 +208,7 @@ function Get-IntuneDeviceLogin {
                             [System.Management.Automation.ErrorCategory]::ObjectNotFound,
                             $DeviceName
                         )
+                        if ($ErrorActionPreference -eq 'Stop') { & $emitResults }
                         $PSCmdlet.WriteError($ErrorRecord)
                         return
                     }
@@ -211,6 +220,7 @@ function Get-IntuneDeviceLogin {
                         [System.Management.Automation.ErrorCategory]::NotSpecified,
                         $DeviceName
                     )
+                    & $emitResults
                     $PSCmdlet.ThrowTerminatingError($ErrorRecord)
                 }
 
@@ -222,6 +232,7 @@ function Get-IntuneDeviceLogin {
                         [System.Management.Automation.ErrorCategory]::ObjectNotFound,
                         $DeviceName
                     )
+                    if ($ErrorActionPreference -eq 'Stop') { & $emitResults }
                     $PSCmdlet.WriteError($ErrorRecord)
                     return
                 }
@@ -244,6 +255,7 @@ function Get-IntuneDeviceLogin {
                                 [System.Management.Automation.ErrorCategory]::ObjectNotFound,
                                 $summary.Id
                             )
+                            if ($ErrorActionPreference -eq 'Stop') { & $emitResults }
                             $PSCmdlet.WriteError($ErrorRecord)
                             continue
                         }
@@ -255,6 +267,7 @@ function Get-IntuneDeviceLogin {
                             [System.Management.Automation.ErrorCategory]::NotSpecified,
                             $summary.Id
                         )
+                        & $emitResults
                         $PSCmdlet.ThrowTerminatingError($ErrorRecord)
                     }
 
@@ -266,6 +279,7 @@ function Get-IntuneDeviceLogin {
                             [System.Management.Automation.ErrorCategory]::ObjectNotFound,
                             $summary.Id
                         )
+                        if ($ErrorActionPreference -eq 'Stop') { & $emitResults }
                         $PSCmdlet.WriteError($ErrorRecord)
                         continue
                     }
@@ -308,6 +322,7 @@ function Get-IntuneDeviceLogin {
                                 [System.Management.Automation.ErrorCategory]::ObjectNotFound,
                                 $UserPrincipalName
                             )
+                            if ($ErrorActionPreference -eq 'Stop') { & $emitResults }
                             $PSCmdlet.WriteError($ErrorRecord)
                             return
                         }
@@ -319,6 +334,7 @@ function Get-IntuneDeviceLogin {
                             [System.Management.Automation.ErrorCategory]::NotSpecified,
                             $UserPrincipalName
                         )
+                        & $emitResults
                         $PSCmdlet.ThrowTerminatingError($ErrorRecord)
                     }
                 } else {
@@ -355,7 +371,7 @@ function Get-IntuneDeviceLogin {
                     $userLogon = $device.usersLoggedOn | Where-Object -FilterScript { $_.userId -eq $targetUserId }
                     if ($userLogon) {
                         $latestUserLogon = $userLogon |
-                            Sort-Object -Property lastLogOnDateTime -Descending |
+                            Sort-Object -Property { ([datetime]$_.lastLogOnDateTime).ToUniversalTime() } -Descending |
                             Select-Object -First 1
                         $logonTimestamp = [datetime]$latestUserLogon.lastLogOnDateTime
                         $resultKey = "{0}|{1}|{2}" -f $device.id, $targetUserId, $logonTimestamp.ToString('o')
@@ -381,9 +397,13 @@ function Get-IntuneDeviceLogin {
                 }
             }
         }
+        } catch {
+            & $emitResults
+            throw
+        }
     } # Process
 
     end {
-        $results | Sort-Object -Property LastLogonDateTime -Descending
+        & $emitResults
     }
 } # Cmdlet
