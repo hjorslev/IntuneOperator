@@ -44,8 +44,8 @@ Describe 'Resolve-EntraUserById' {
             Resolve-EntraUserById -UserId $testUserId | Out-Null
 
             # Assert
-            Assert-MockCalled -CommandName 'Invoke-GraphGet' -Times 1 -Exactly -Scope It
-            Assert-MockCalled -CommandName 'Invoke-GraphGet' -ParameterFilter {
+            Should -Invoke 'Invoke-GraphGet' -Times 1 -Exactly -Scope It
+            Should -Invoke 'Invoke-GraphGet' -ParameterFilter {
                 $Uri -eq "https://graph.microsoft.com/v1.0/users/$testUserId"
             }
         }
@@ -60,7 +60,7 @@ Describe 'Resolve-EntraUserById' {
             # Assert
             $result | Should -Not -BeNullOrEmpty
             $result.id | Should -Be $testUserId
-            Assert-MockCalled -CommandName 'Invoke-GraphGet' -Times 1 -Exactly
+            Should -Invoke 'Invoke-GraphGet' -Times 1 -Exactly
         }
 
         It 'Should accept UserId from pipeline by property name' {
@@ -74,7 +74,7 @@ Describe 'Resolve-EntraUserById' {
             # Assert
             $result | Should -Not -BeNullOrEmpty
             $result.id | Should -Be $testUserId
-            Assert-MockCalled -CommandName 'Invoke-GraphGet' -Times 1 -Exactly
+            Should -Invoke 'Invoke-GraphGet' -Times 1 -Exactly
         }
     }
 

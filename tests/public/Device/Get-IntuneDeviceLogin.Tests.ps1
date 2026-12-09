@@ -127,7 +127,7 @@ Describe 'Get-IntuneDeviceLogin' {
 
             # Assert
             $result | Should -BeNullOrEmpty
-            Assert-MockCalled -CommandName 'Invoke-GraphGet' -Times 1
+            Should -Invoke 'Invoke-GraphGet' -Times 1
         }
 
         It 'Should return nothing if device is not found' {
@@ -257,8 +257,8 @@ Describe 'Get-IntuneDeviceLogin' {
             $result.DeviceName | Should -Be $testDeviceName
             $result.OperatingSystem | Should -Be $testDeviceType
             $result.UserPrincipalName | Should -Be $testUserPrincipalName
-            Assert-MockCalled -CommandName 'Resolve-IntuneDeviceByName' -Times 1 -Exactly
-            Assert-MockCalled -CommandName 'Invoke-GraphGet' -Times 1 -Exactly
+            Should -Invoke 'Resolve-IntuneDeviceByName' -Times 1 -Exactly
+            Should -Invoke 'Invoke-GraphGet' -Times 1 -Exactly
         }
 
         It 'Should handle multiple devices with the same name' {
@@ -678,7 +678,7 @@ Describe 'Get-IntuneDeviceLogin' {
 
             # Assert
             $result | Should -Not -BeNullOrEmpty
-            Assert-MockCalled -CommandName 'Invoke-GraphGet' -Times 1
+            Should -Invoke 'Invoke-GraphGet' -Times 1
         }
 
         It 'Should accept DeviceName from pipeline' {
@@ -713,7 +713,7 @@ Describe 'Get-IntuneDeviceLogin' {
 
             # Assert
             $result | Should -Not -BeNullOrEmpty
-            Assert-MockCalled -CommandName 'Resolve-IntuneDeviceByName' -Times 1
+            Should -Invoke 'Resolve-IntuneDeviceByName' -Times 1
         }
 
         It 'Should accept DeviceId from pipeline by property name' {
@@ -1278,7 +1278,7 @@ Describe 'Get-IntuneDeviceLogin' {
             $results[0].OperatingSystem | Should -Be 'Windows'
             $results[0].UserId | Should -Be $testUserId
             $results[0].UserPrincipalName | Should -Be $testUserPrincipalName
-            Assert-MockCalled -CommandName 'Invoke-GraphGet' -Times 1 -Exactly -ParameterFilter {
+            Should -Invoke 'Invoke-GraphGet' -Times 1 -Exactly -ParameterFilter {
                 $Uri -match 'managedDevices\?\$select=id,deviceName,operatingSystem,usersLoggedOn'
             }
         }

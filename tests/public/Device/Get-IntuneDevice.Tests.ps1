@@ -97,8 +97,8 @@ Describe 'Get-IntuneDevice' {
             $result.DeviceName | Should -Be $testDeviceName
             $result.DeviceManufacturer | Should -Be 'Lenovo'
             $result.Compliance | Should -Be 'noncompliant'
-            Assert-MockCalled -CommandName 'Resolve-IntuneDeviceByName' -Times 1 -Exactly
-            Assert-MockCalled -CommandName 'Invoke-GraphGet' -Times 0 -Exactly
+            Should -Invoke 'Resolve-IntuneDeviceByName' -Times 1 -Exactly
+            Should -Invoke 'Invoke-GraphGet' -Times 0 -Exactly
         }
 
         It 'Should accept multiple DeviceName values and resolve each name' {
@@ -133,7 +133,7 @@ Describe 'Get-IntuneDevice' {
             $result.Count | Should -Be 2
             $result[0].DeviceName | Should -Be $testDeviceName
             $result[1].DeviceName | Should -Be 'DEVICE-099'
-            Assert-MockCalled -CommandName 'Resolve-IntuneDeviceByName' -Times 2 -Exactly
+            Should -Invoke 'Resolve-IntuneDeviceByName' -Times 2 -Exactly
         }
 
         It 'Should return nothing and write not found error when name has no matches' {
@@ -178,8 +178,8 @@ Describe 'Get-IntuneDevice' {
             $result.DeviceManufacturer | Should -Be 'Microsoft'
             $result.DeviceModel | Should -Be 'Surface Pro 9'
             $result.Compliance | Should -Be 'compliant'
-            Assert-MockCalled -CommandName 'Resolve-IntuneDeviceByUser' -Times 1 -Exactly
-            Assert-MockCalled -CommandName 'Invoke-GraphGet' -Times 0 -Exactly
+            Should -Invoke 'Resolve-IntuneDeviceByUser' -Times 1 -Exactly
+            Should -Invoke 'Invoke-GraphGet' -Times 0 -Exactly
         }
 
         It 'Should return all devices when user has multiple enrolled devices' {

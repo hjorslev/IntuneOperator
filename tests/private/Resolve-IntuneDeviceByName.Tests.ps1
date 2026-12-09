@@ -48,8 +48,8 @@ Describe 'Resolve-IntuneDeviceByName' {
 
             Resolve-IntuneDeviceByName -Name $testDeviceName | Out-Null
 
-            Assert-MockCalled -CommandName 'Invoke-GraphGet' -Times 1 -Exactly -Scope It
-            Assert-MockCalled -CommandName 'Invoke-GraphGet' -ParameterFilter {
+            Should -Invoke 'Invoke-GraphGet' -Times 1 -Exactly -Scope It
+            Should -Invoke 'Invoke-GraphGet' -ParameterFilter {
                 $Uri -match [regex]::Escape('$filter=') -and $Uri -match [regex]::Escape('$select=')
             } -Times 1 -Exactly -Scope It
         }
@@ -205,7 +205,7 @@ Describe 'Resolve-IntuneDeviceByName' {
 
             Resolve-IntuneDeviceByName -Name $nameWithQuote | Out-Null
 
-            Assert-MockCalled -CommandName 'Invoke-GraphGet' -ParameterFilter {
+            Should -Invoke 'Invoke-GraphGet' -ParameterFilter {
                 $Uri -match [regex]::Escape("O''Brien-PC")
             } -Times 1 -Exactly -Scope It
         }
@@ -217,7 +217,7 @@ Describe 'Resolve-IntuneDeviceByName' {
 
             { Resolve-IntuneDeviceByName -Name 'PC-003' } | Should -Throw 'Unauthorized: 401'
 
-            Assert-MockCalled -CommandName 'Invoke-GraphGet' -Times 1 -Exactly -Scope It
+            Should -Invoke 'Invoke-GraphGet' -Times 1 -Exactly -Scope It
         }
     }
 }

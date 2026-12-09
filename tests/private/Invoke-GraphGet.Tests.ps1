@@ -27,7 +27,7 @@ Describe 'Invoke-GraphGet' {
             $result | Should -Not -BeNullOrEmpty
             $result.id | Should -Be '12345'
             $result.deviceName | Should -Be 'TEST-DEVICE'
-            Assert-MockCalled -CommandName 'Invoke-MgGraphRequest' -Times 1 -Exactly
+            Should -Invoke 'Invoke-MgGraphRequest' -Times 1 -Exactly
         }
 
         It 'Should return collection response without pagination' {
@@ -56,7 +56,7 @@ Describe 'Invoke-GraphGet' {
             $result.value.Count | Should -Be 2
             $result.value[0].id | Should -Be 'device1'
             $result.value[1].id | Should -Be 'device2'
-            Assert-MockCalled -CommandName 'Invoke-MgGraphRequest' -Times 1 -Exactly
+            Should -Invoke 'Invoke-MgGraphRequest' -Times 1 -Exactly
         }
     }
 
@@ -112,7 +112,7 @@ Describe 'Invoke-GraphGet' {
             $result.'@odata.nextLink' | Should -BeNullOrEmpty
 
             # Verify all pages were requested
-            Assert-MockCalled -CommandName 'Invoke-MgGraphRequest' -Times 3 -Exactly
+            Should -Invoke 'Invoke-MgGraphRequest' -Times 3 -Exactly
         }
 
         It 'Should handle pagination with only two pages' {
@@ -149,7 +149,7 @@ Describe 'Invoke-GraphGet' {
             $result.value[0].id | Should -Be 'user1'
             $result.value[1].id | Should -Be 'user2'
             $result.'@odata.nextLink' | Should -BeNullOrEmpty
-            Assert-MockCalled -CommandName 'Invoke-MgGraphRequest' -Times 2 -Exactly
+            Should -Invoke 'Invoke-MgGraphRequest' -Times 2 -Exactly
         }
 
         It 'Should handle empty pages in pagination' {
@@ -192,7 +192,7 @@ Describe 'Invoke-GraphGet' {
             $result.value.Count | Should -Be 2
             $result.value[0].id | Should -Be 'device1'
             $result.value[1].id | Should -Be 'device2'
-            Assert-MockCalled -CommandName 'Invoke-MgGraphRequest' -Times 3 -Exactly
+            Should -Invoke 'Invoke-MgGraphRequest' -Times 3 -Exactly
         }
 
         It 'Should write verbose messages during pagination' {
@@ -283,7 +283,7 @@ Describe 'Invoke-GraphGet' {
             # Assert
             $result.id | Should -Be '12345'
             $result.'@odata.nextLink' | Should -Be 'https://somelink.com'
-            Assert-MockCalled -CommandName 'Invoke-MgGraphRequest' -Times 1 -Exactly
+            Should -Invoke 'Invoke-MgGraphRequest' -Times 1 -Exactly
         }
 
         It 'Should handle multiple pages with many items' {
@@ -343,7 +343,7 @@ Describe 'Invoke-GraphGet' {
             $result.value[3].id | Should -Be 'device4'
             $result.value[7].id | Should -Be 'device8'
             $result.'@odata.nextLink' | Should -BeNullOrEmpty
-            Assert-MockCalled -CommandName 'Invoke-MgGraphRequest' -Times 4 -Exactly
+            Should -Invoke 'Invoke-MgGraphRequest' -Times 4 -Exactly
         }
     }
 }
