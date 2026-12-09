@@ -47,8 +47,8 @@ Describe 'Resolve-IntuneDeviceByUser' {
 
             Resolve-IntuneDeviceByUser -UserPrincipalName $testUpn | Out-Null
 
-            Assert-MockCalled -CommandName 'Invoke-GraphGet' -Times 1 -Exactly -Scope It
-            Assert-MockCalled -CommandName 'Invoke-GraphGet' -ParameterFilter {
+            Should -Invoke 'Invoke-GraphGet' -Times 1 -Exactly -Scope It
+            Should -Invoke 'Invoke-GraphGet' -ParameterFilter {
                 $Uri -match [regex]::Escape('$filter=') -and $Uri -match [regex]::Escape('$select=')
             } -Times 1 -Exactly -Scope It
         }
@@ -201,7 +201,7 @@ Describe 'Resolve-IntuneDeviceByUser' {
 
             Resolve-IntuneDeviceByUser -UserPrincipalName $upnWithQuote | Out-Null
 
-            Assert-MockCalled -CommandName 'Invoke-GraphGet' -ParameterFilter {
+            Should -Invoke 'Invoke-GraphGet' -ParameterFilter {
                 $Uri -match [regex]::Escape("o''brien@contoso.com")
             } -Times 1 -Exactly -Scope It
         }
@@ -213,7 +213,7 @@ Describe 'Resolve-IntuneDeviceByUser' {
 
             { Resolve-IntuneDeviceByUser -UserPrincipalName 'user@contoso.com' } | Should -Throw 'Unauthorized: 401'
 
-            Assert-MockCalled -CommandName 'Invoke-GraphGet' -Times 1 -Exactly -Scope It
+            Should -Invoke 'Invoke-GraphGet' -Times 1 -Exactly -Scope It
         }
     }
 }

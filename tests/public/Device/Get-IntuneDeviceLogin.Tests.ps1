@@ -78,11 +78,11 @@ Describe 'Get-IntuneDeviceLogin' {
                 usersLoggedOn = @(
                     [PSCustomObject]@{
                         userId            = $userId1
-                        lastLogOnDateTime = '2024-03-05T10:30:00Z'
+                        lastLogOnDateTime = '2024-03-04T09:15:00Z'
                     },
                     [PSCustomObject]@{
                         userId            = $userId2
-                        lastLogOnDateTime = '2024-03-04T09:15:00Z'
+                        lastLogOnDateTime = '2024-03-05T10:30:00Z'
                     }
                 )
             }
@@ -108,8 +108,8 @@ Describe 'Get-IntuneDeviceLogin' {
 
             # Assert
             $results.Count | Should -Be 2
-            $results[0].UserPrincipalName | Should -Be $upn1
-            $results[1].UserPrincipalName | Should -Be $upn2
+            $results[0].UserPrincipalName | Should -Be $upn2
+            $results[1].UserPrincipalName | Should -Be $upn1
         }
 
         It 'Should return nothing if no users are logged on' {
@@ -127,7 +127,7 @@ Describe 'Get-IntuneDeviceLogin' {
 
             # Assert
             $result | Should -BeNullOrEmpty
-            Assert-MockCalled -CommandName 'Invoke-GraphGet' -Times 1
+            Should -Invoke 'Invoke-GraphGet' -Times 1
         }
 
         It 'Should return nothing if device is not found' {
@@ -257,8 +257,8 @@ Describe 'Get-IntuneDeviceLogin' {
             $result.DeviceName | Should -Be $testDeviceName
             $result.OperatingSystem | Should -Be $testDeviceType
             $result.UserPrincipalName | Should -Be $testUserPrincipalName
-            Assert-MockCalled -CommandName 'Resolve-IntuneDeviceByName' -Times 1 -Exactly
-            Assert-MockCalled -CommandName 'Invoke-GraphGet' -Times 1 -Exactly
+            Should -Invoke 'Resolve-IntuneDeviceByName' -Times 1 -Exactly
+            Should -Invoke 'Invoke-GraphGet' -Times 1 -Exactly
         }
 
         It 'Should handle multiple devices with the same name' {
@@ -324,8 +324,8 @@ Describe 'Get-IntuneDeviceLogin' {
 
             # Assert
             $results.Count | Should -Be 2
-            $results[0].DeviceId | Should -Be $deviceId1
-            $results[1].DeviceId | Should -Be $deviceId2
+            $results[0].DeviceId | Should -Be $deviceId2
+            $results[1].DeviceId | Should -Be $deviceId1
         }
 
         It 'Should work with DeviceName alias "Name"' {
@@ -474,6 +474,183 @@ Describe 'Get-IntuneDeviceLogin' {
     }
 
     Context 'Pipeline and property binding' {
+        It 'Should sort by UTC across the daylight saving fall-back without changing timestamps' -Skip:([System.Environment]::OSVersion.Platform -eq [PlatformID]::Win32NT) {
+            $previousTimeZone = $env:TZ
+            try {
+                $env:TZ = 'America/New_York'
+                [TimeZoneInfo]::ClearCachedData()
+                $device = [PSCustomObject]@{
+                    id            = 'c0000000-0000-0000-0000-000000000001'
+                    deviceName    = 'DST'
+                    usersLoggedOn = @(
+                        [PSCustomObject]@{ userId = 'older'; lastLogOnDateTime = '2024-11-03T05:55:00Z' },
+                        [PSCustomObject]@{ userId = 'newer'; lastLogOnDateTime = '2024-11-03T06:05:00Z' }
+                    )
+                }
+                Mock -CommandName 'Invoke-GraphGet' -MockWith { $device }
+                Mock -CommandName 'Resolve-EntraUserById' -MockWith { [PSCustomObject]@{ userPrincipalName = 'user@contoso.com' } }
+
+                $results = @(Get-IntuneDeviceLogin -DeviceId $device.id)
+
+                $results.Count | Should -Be 2
+                $results[0].UserId | Should -Be 'newer'
+                $results[1].UserId | Should -Be 'older'
+                $results[0].LastLogonDateTime.ToString('o') | Should -Be ([datetime]'2024-11-03T06:05:00Z').ToString('o')
+                $results[1].LastLogonDateTime.ToString('o') | Should -Be ([datetime]'2024-11-03T05:55:00Z').ToString('o')
+            } finally {
+                $env:TZ = $previousTimeZone
+                [TimeZoneInfo]::ClearCachedData()
+            }
+        }
+
+        It 'Should emit buffered results in order before a later lookup fails' {
+            $device = [PSCustomObject]@{
+                id            = 'c0000000-0000-0000-0000-000000000001'
+                deviceName    = 'FIRST'
+                usersLoggedOn = @(
+                    [PSCustomObject]@{ userId = 'older'; lastLogOnDateTime = '2024-03-04T09:15:00Z' },
+                    [PSCustomObject]@{ userId = 'newer'; lastLogOnDateTime = '2024-03-05T10:30:00Z' }
+                )
+            }
+            $inputDevices = @(
+                [PSCustomObject]@{ DeviceId = $device.id },
+                [PSCustomObject]@{ DeviceId = 'c0000000-0000-0000-0000-000000000002' }
+            )
+            Mock -CommandName 'Invoke-GraphGet' -MockWith {
+                param([string]$Uri)
+                if ($Uri -like "*/$($device.id)") { return $device }
+                throw '503 Service Unavailable'
+            }
+            Mock -CommandName 'Resolve-EntraUserById' -MockWith { [PSCustomObject]@{ userPrincipalName = 'user@contoso.com' } }
+
+            $received = [System.Collections.Generic.List[object]]::new()
+            $failure = $null
+            try {
+                $inputDevices | Get-IntuneDeviceLogin | ForEach-Object { $received.Add($_) }
+            } catch {
+                $failure = $_
+            }
+
+            $failure.FullyQualifiedErrorId | Should -Match 'DeviceLookupFailed'
+            $received.Count | Should -Be 2
+            $received[0].UserId | Should -Be 'newer'
+            $received[1].UserId | Should -Be 'older'
+        }
+
+        It 'Should emit buffered results when a later not-found error is terminating' {
+            $device = [PSCustomObject]@{
+                id            = 'c0000000-0000-0000-0000-000000000001'
+                deviceName    = 'FIRST'
+                usersLoggedOn = @([PSCustomObject]@{ userId = 'user'; lastLogOnDateTime = '2024-03-05T10:30:00Z' })
+            }
+            $inputDevices = @(
+                [PSCustomObject]@{ DeviceId = $device.id },
+                [PSCustomObject]@{ DeviceId = 'c0000000-0000-0000-0000-000000000002' }
+            )
+            Mock -CommandName 'Invoke-GraphGet' -MockWith {
+                param([string]$Uri)
+                if ($Uri -like "*/$($device.id)") { return $device }
+                throw '404 NotFound'
+            }
+            Mock -CommandName 'Resolve-EntraUserById' -MockWith { [PSCustomObject]@{ userPrincipalName = 'user@contoso.com' } }
+
+            $received = [System.Collections.Generic.List[object]]::new()
+            $failure = $null
+            try {
+                $inputDevices | Get-IntuneDeviceLogin -ErrorAction Stop | ForEach-Object { $received.Add($_) }
+            } catch {
+                $failure = $_
+            }
+
+            $failure.FullyQualifiedErrorId | Should -Match 'DeviceNotFound'
+            $received.Count | Should -Be 1
+            $received[0].DeviceName | Should -Be 'FIRST'
+        }
+
+        It 'Should emit buffered results when a later user lookup throws' {
+            $userId = 'c0000000-0000-0000-0000-000000000003'
+            $device = [PSCustomObject]@{
+                id            = 'c0000000-0000-0000-0000-000000000001'
+                deviceName    = 'FIRST'
+                usersLoggedOn = @([PSCustomObject]@{ userId = $userId; lastLogOnDateTime = '2024-03-05T10:30:00Z' })
+            }
+            $inputUsers = @(
+                [PSCustomObject]@{ UserId = $userId },
+                [PSCustomObject]@{ UserId = 'c0000000-0000-0000-0000-000000000004' }
+            )
+            $calls = [System.Collections.Generic.List[object]]::new()
+            Mock -CommandName 'Invoke-GraphGet' -MockWith {
+                $calls.Add(1)
+                if ($calls.Count -eq 1) { return $device }
+                throw '503 Service Unavailable'
+            }
+            Mock -CommandName 'Resolve-EntraUserById' -MockWith { [PSCustomObject]@{ userPrincipalName = 'user@contoso.com' } }
+
+            $received = [System.Collections.Generic.List[object]]::new()
+            $failure = $null
+            try {
+                $inputUsers | Get-IntuneDeviceLogin | ForEach-Object { $received.Add($_) }
+            } catch {
+                $failure = $_
+            }
+
+            $failure.Exception.Message | Should -Match '503 Service Unavailable'
+            $received.Count | Should -Be 1
+            $received[0].DeviceName | Should -Be 'FIRST'
+        }
+
+        It 'Should select the latest user logon by UTC when offsets differ' {
+            $userId = 'c0000000-0000-0000-0000-000000000003'
+            $device = [PSCustomObject]@{
+                id            = 'c0000000-0000-0000-0000-000000000001'
+                deviceName    = 'OFFSETS'
+                usersLoggedOn = @(
+                    [PSCustomObject]@{ userId = $userId; lastLogOnDateTime = '2024-11-03T01:55:00-04:00' },
+                    [PSCustomObject]@{ userId = $userId; lastLogOnDateTime = '2024-11-03T01:05:00-05:00' }
+                )
+            }
+            Mock -CommandName 'Invoke-GraphGet' -MockWith { $device }
+            Mock -CommandName 'Resolve-EntraUserById' -MockWith { [PSCustomObject]@{ userPrincipalName = 'user@contoso.com' } }
+
+            $result = Get-IntuneDeviceLogin -UserId $userId
+
+            $result.LastLogonDateTime.ToUniversalTime().ToString('o') | Should -Be '2024-11-03T06:05:00.0000000Z'
+        }
+
+        It 'Should sort results across pipeline inputs even when a device has no logons' {
+            $devices = @(
+                [PSCustomObject]@{
+                    id            = 'c0000000-0000-0000-0000-000000000001'
+                    deviceName    = 'OLD'
+                    usersLoggedOn = @([PSCustomObject]@{ userId = 'user'; lastLogOnDateTime = '2024-03-04T09:15:00Z' })
+                },
+                [PSCustomObject]@{
+                    id            = 'c0000000-0000-0000-0000-000000000002'
+                    deviceName    = 'EMPTY'
+                    usersLoggedOn = @()
+                },
+                [PSCustomObject]@{
+                    id            = 'c0000000-0000-0000-0000-000000000003'
+                    deviceName    = 'NEW'
+                    usersLoggedOn = @([PSCustomObject]@{ userId = 'user'; lastLogOnDateTime = '2024-03-05T10:30:00Z' })
+                }
+            )
+
+            Mock -CommandName 'Invoke-GraphGet' -MockWith {
+                param([string]$Uri)
+                $devices | Where-Object { $Uri -like "*/$($_.id)" }
+            }
+            Mock -CommandName 'Resolve-EntraUserById' -MockWith {
+                [PSCustomObject]@{ userPrincipalName = 'user@contoso.com' }
+            }
+
+            $results = @($devices | Select-Object -Property @{ Name = 'DeviceId'; Expression = { $_.id } } | Get-IntuneDeviceLogin)
+
+            $results.Count | Should -Be 2
+            $results[0].DeviceName | Should -Be 'NEW'
+            $results[1].DeviceName | Should -Be 'OLD'
+        }
+
         It 'Should accept DeviceId from pipeline' {
             # Arrange
             $testDeviceId = 'c1f5d1d7-2d2b-4d8c-9f0a-0d2a3d1e2f3a'
@@ -501,7 +678,7 @@ Describe 'Get-IntuneDeviceLogin' {
 
             # Assert
             $result | Should -Not -BeNullOrEmpty
-            Assert-MockCalled -CommandName 'Invoke-GraphGet' -Times 1
+            Should -Invoke 'Invoke-GraphGet' -Times 1
         }
 
         It 'Should accept DeviceName from pipeline' {
@@ -536,7 +713,7 @@ Describe 'Get-IntuneDeviceLogin' {
 
             # Assert
             $result | Should -Not -BeNullOrEmpty
-            Assert-MockCalled -CommandName 'Resolve-IntuneDeviceByName' -Times 1
+            Should -Invoke 'Resolve-IntuneDeviceByName' -Times 1
         }
 
         It 'Should accept DeviceId from pipeline by property name' {
@@ -664,7 +841,7 @@ Describe 'Get-IntuneDeviceLogin' {
                         usersLoggedOn = @(
                             [PSCustomObject]@{
                                 userId            = $testUserId
-                                lastLogOnDateTime = '2024-03-04T09:15:00Z'
+                                lastLogOnDateTime = '2024-03-06T09:15:00Z'
                             }
                         )
                     }
@@ -686,8 +863,8 @@ Describe 'Get-IntuneDeviceLogin' {
 
             # Assert
             $results.Count | Should -Be 2
-            $results[0].DeviceId | Should -Be $testDeviceId1
-            $results[1].DeviceId | Should -Be $testDeviceId2
+            $results[0].DeviceId | Should -Be $testDeviceId2
+            $results[1].DeviceId | Should -Be $testDeviceId1
         }
 
         It 'Should return nothing if user has not logged into any devices' {
@@ -1101,7 +1278,7 @@ Describe 'Get-IntuneDeviceLogin' {
             $results[0].OperatingSystem | Should -Be 'Windows'
             $results[0].UserId | Should -Be $testUserId
             $results[0].UserPrincipalName | Should -Be $testUserPrincipalName
-            Assert-MockCalled -CommandName 'Invoke-GraphGet' -Times 1 -Exactly -ParameterFilter {
+            Should -Invoke 'Invoke-GraphGet' -Times 1 -Exactly -ParameterFilter {
                 $Uri -match 'managedDevices\?\$select=id,deviceName,operatingSystem,usersLoggedOn'
             }
         }

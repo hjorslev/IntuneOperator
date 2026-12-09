@@ -12,6 +12,7 @@ function Get-IntuneDeviceLogin {
     matching managed devices (`deviceName eq '<name>'`) and returns logon info for each match.
     When given a UserPrincipalName or UserId, searches all managed devices and returns only those where
     the specified user has logged in.
+    Results are sorted by LastLogonDateTime, newest first, across all pipeline input.
 
     Requires an authenticated Graph session with appropriate scopes.
 
@@ -121,263 +122,288 @@ function Get-IntuneDeviceLogin {
 
     begin {
         $baseUri = 'https://graph.microsoft.com/beta/deviceManagement/managedDevices'
+        $results = [System.Collections.Generic.List[PSCustomObject]]::new()
+        $emitResults = {
+            $results | Sort-Object -Property { $_.LastLogonDateTime.ToUniversalTime() } -Descending
+            $results.Clear()
+        }
     }
 
     process {
-        switch ($PSCmdlet.ParameterSetName) {
-            'ById' {
-                Write-Verbose -Message "Resolving usersLoggedOn for device id: $DeviceId"
-                $uri = "$baseUri/$DeviceId"
-                try {
-                    $device = Invoke-GraphGet -Uri $uri
-                } catch {
-                    $errorMessage = $_.Exception.Message
-                    if ($errorMessage -match 'Request_ResourceNotFound|NotFound|404') {
-                        $Exception = [Exception]::new("Managed device not found for id '$DeviceId': $errorMessage", $_.Exception)
+        try {
+            switch ($PSCmdlet.ParameterSetName) {
+                'ById' {
+                    Write-Verbose -Message "Resolving usersLoggedOn for device id: $DeviceId"
+                    $uri = "$baseUri/$DeviceId"
+                    try {
+                        $device = Invoke-GraphGet -Uri $uri
+                    } catch {
+                        $errorMessage = $_.Exception.Message
+                        if ($errorMessage -match 'Request_ResourceNotFound|NotFound|404') {
+                            $Exception = [Exception]::new("Managed device not found for id '$DeviceId': $errorMessage", $_.Exception)
+                            $ErrorRecord = [System.Management.Automation.ErrorRecord]::new(
+                                $Exception,
+                                'DeviceNotFound',
+                                [System.Management.Automation.ErrorCategory]::ObjectNotFound,
+                                $DeviceId
+                            )
+                            if ($ErrorActionPreference -eq 'Stop') { & $emitResults }
+                            $PSCmdlet.WriteError($ErrorRecord)
+                            return
+                        }
+
+                        $Exception = [Exception]::new("Failed to resolve device id '$DeviceId': $errorMessage", $_.Exception)
+                        $ErrorRecord = [System.Management.Automation.ErrorRecord]::new(
+                            $Exception,
+                            'DeviceLookupFailed',
+                            [System.Management.Automation.ErrorCategory]::NotSpecified,
+                            $DeviceId
+                        )
+                        & $emitResults
+                        $PSCmdlet.ThrowTerminatingError($ErrorRecord)
+                    }
+
+                    if (-not $device) {
+                        $Exception = [Exception]::new("Managed device not found for id '$DeviceId'.")
                         $ErrorRecord = [System.Management.Automation.ErrorRecord]::new(
                             $Exception,
                             'DeviceNotFound',
                             [System.Management.Automation.ErrorCategory]::ObjectNotFound,
                             $DeviceId
                         )
+                        if ($ErrorActionPreference -eq 'Stop') { & $emitResults }
                         $PSCmdlet.WriteError($ErrorRecord)
                         return
                     }
 
-                    $Exception = [Exception]::new("Failed to resolve device id '$DeviceId': $errorMessage", $_.Exception)
-                    $ErrorRecord = [System.Management.Automation.ErrorRecord]::new(
-                        $Exception,
-                        'DeviceLookupFailed',
-                        [System.Management.Automation.ErrorCategory]::NotSpecified,
-                        $DeviceId
-                    )
-                    $PSCmdlet.ThrowTerminatingError($ErrorRecord)
-                }
+                    if (-not $device.usersLoggedOn -or $device.usersLoggedOn.Count -eq 0) {
+                        Write-Verbose -Message "No logged-on users found for device '$($device.deviceName)' ($DeviceId)."
+                        return
+                    }
 
-                if (-not $device) {
-                    $Exception = [Exception]::new("Managed device not found for id '$DeviceId'.")
-                    $ErrorRecord = [System.Management.Automation.ErrorRecord]::new(
-                        $Exception,
-                        'DeviceNotFound',
-                        [System.Management.Automation.ErrorCategory]::ObjectNotFound,
-                        $DeviceId
-                    )
-                    $PSCmdlet.WriteError($ErrorRecord)
-                    return
-                }
-
-                if (-not $device.usersLoggedOn -or $device.usersLoggedOn.Count -eq 0) {
-                    Write-Verbose -Message "No logged-on users found for device '$($device.deviceName)' ($DeviceId)."
-                    return
-                }
-
-                foreach ($entry in $device.usersLoggedOn) {
-                    $user = Resolve-EntraUserById -UserId $entry.userId
-                    [PSCustomObject]@{
-                        DeviceName        = $device.deviceName
-                        OperatingSystem   = $device.operatingSystem
-                        UserPrincipalName = $user.userPrincipalName
-                        DeviceId          = $device.id
-                        UserId            = $entry.userId
-                        LastLogonDateTime = [datetime]$entry.lastLogOnDateTime
+                    foreach ($entry in $device.usersLoggedOn) {
+                        $user = Resolve-EntraUserById -UserId $entry.userId
+                        $results.Add([PSCustomObject]@{
+                                DeviceName        = $device.deviceName
+                                OperatingSystem   = $device.operatingSystem
+                                UserPrincipalName = $user.userPrincipalName
+                                DeviceId          = $device.id
+                                UserId            = $entry.userId
+                                LastLogonDateTime = [datetime]$entry.lastLogOnDateTime
+                            })
                     }
                 }
-            }
 
-            'ByName' {
-                Write-Verbose -Message "Resolving device(s) by name: $DeviceName"
-                try {
-                    $deviceSummaries = Resolve-IntuneDeviceByName -Name $DeviceName
-                } catch {
-                    $errorMessage = $_.Exception.Message
-                    if ($errorMessage -match 'Request_ResourceNotFound|NotFound|404') {
-                        $Exception = [Exception]::new("Managed device not found for name '$DeviceName': $errorMessage", $_.Exception)
+                'ByName' {
+                    Write-Verbose -Message "Resolving device(s) by name: $DeviceName"
+                    try {
+                        $deviceSummaries = Resolve-IntuneDeviceByName -Name $DeviceName
+                    } catch {
+                        $errorMessage = $_.Exception.Message
+                        if ($errorMessage -match 'Request_ResourceNotFound|NotFound|404') {
+                            $Exception = [Exception]::new("Managed device not found for name '$DeviceName': $errorMessage", $_.Exception)
+                            $ErrorRecord = [System.Management.Automation.ErrorRecord]::new(
+                                $Exception,
+                                'DeviceNameNotFound',
+                                [System.Management.Automation.ErrorCategory]::ObjectNotFound,
+                                $DeviceName
+                            )
+                            if ($ErrorActionPreference -eq 'Stop') { & $emitResults }
+                            $PSCmdlet.WriteError($ErrorRecord)
+                            return
+                        }
+
+                        $Exception = [Exception]::new("Failed to resolve device name '$DeviceName': $errorMessage", $_.Exception)
+                        $ErrorRecord = [System.Management.Automation.ErrorRecord]::new(
+                            $Exception,
+                            'DeviceNameLookupFailed',
+                            [System.Management.Automation.ErrorCategory]::NotSpecified,
+                            $DeviceName
+                        )
+                        & $emitResults
+                        $PSCmdlet.ThrowTerminatingError($ErrorRecord)
+                    }
+
+                    if ($null -eq $deviceSummaries -or $deviceSummaries.Count -eq 0) {
+                        $Exception = [Exception]::new("Managed device not found for name '$DeviceName'.")
                         $ErrorRecord = [System.Management.Automation.ErrorRecord]::new(
                             $Exception,
                             'DeviceNameNotFound',
                             [System.Management.Automation.ErrorCategory]::ObjectNotFound,
                             $DeviceName
                         )
+                        if ($ErrorActionPreference -eq 'Stop') { & $emitResults }
                         $PSCmdlet.WriteError($ErrorRecord)
                         return
                     }
 
-                    $Exception = [Exception]::new("Failed to resolve device name '$DeviceName': $errorMessage", $_.Exception)
-                    $ErrorRecord = [System.Management.Automation.ErrorRecord]::new(
-                        $Exception,
-                        'DeviceNameLookupFailed',
-                        [System.Management.Automation.ErrorCategory]::NotSpecified,
-                        $DeviceName
-                    )
-                    $PSCmdlet.ThrowTerminatingError($ErrorRecord)
-                }
+                    if ($deviceSummaries.Count -gt 1) {
+                        Write-Verbose -Message "Multiple devices matched name '$DeviceName' ($($deviceSummaries.Count) matches). Returning results for all."
+                    }
 
-                if ($null -eq $deviceSummaries -or $deviceSummaries.Count -eq 0) {
-                    $Exception = [Exception]::new("Managed device not found for name '$DeviceName'.")
-                    $ErrorRecord = [System.Management.Automation.ErrorRecord]::new(
-                        $Exception,
-                        'DeviceNameNotFound',
-                        [System.Management.Automation.ErrorCategory]::ObjectNotFound,
-                        $DeviceName
-                    )
-                    $PSCmdlet.WriteError($ErrorRecord)
-                    return
-                }
+                    foreach ($summary in $deviceSummaries) {
+                        $uri = "$baseUri/$($summary.Id)"
+                        try {
+                            $device = Invoke-GraphGet -Uri $uri
+                        } catch {
+                            $errorMessage = $_.Exception.Message
+                            if ($errorMessage -match 'Request_ResourceNotFound|NotFound|404') {
+                                $Exception = [Exception]::new("Managed device not found for id '$($summary.Id)' while resolving name '$DeviceName': $errorMessage", $_.Exception)
+                                $ErrorRecord = [System.Management.Automation.ErrorRecord]::new(
+                                    $Exception,
+                                    'DeviceNotFound',
+                                    [System.Management.Automation.ErrorCategory]::ObjectNotFound,
+                                    $summary.Id
+                                )
+                                if ($ErrorActionPreference -eq 'Stop') { & $emitResults }
+                                $PSCmdlet.WriteError($ErrorRecord)
+                                continue
+                            }
 
-                if ($deviceSummaries.Count -gt 1) {
-                    Write-Verbose -Message "Multiple devices matched name '$DeviceName' ($($deviceSummaries.Count) matches). Returning results for all."
-                }
+                            $Exception = [Exception]::new("Failed to retrieve device id '$($summary.Id)' while resolving name '$DeviceName': $errorMessage", $_.Exception)
+                            $ErrorRecord = [System.Management.Automation.ErrorRecord]::new(
+                                $Exception,
+                                'DeviceLookupFailed',
+                                [System.Management.Automation.ErrorCategory]::NotSpecified,
+                                $summary.Id
+                            )
+                            & $emitResults
+                            $PSCmdlet.ThrowTerminatingError($ErrorRecord)
+                        }
 
-                foreach ($summary in $deviceSummaries) {
-                    $uri = "$baseUri/$($summary.Id)"
-                    try {
-                        $device = Invoke-GraphGet -Uri $uri
-                    } catch {
-                        $errorMessage = $_.Exception.Message
-                        if ($errorMessage -match 'Request_ResourceNotFound|NotFound|404') {
-                            $Exception = [Exception]::new("Managed device not found for id '$($summary.Id)' while resolving name '$DeviceName': $errorMessage", $_.Exception)
+                        if (-not $device) {
+                            $Exception = [Exception]::new("Managed device not found for id '$($summary.Id)' while resolving name '$DeviceName'.")
                             $ErrorRecord = [System.Management.Automation.ErrorRecord]::new(
                                 $Exception,
                                 'DeviceNotFound',
                                 [System.Management.Automation.ErrorCategory]::ObjectNotFound,
                                 $summary.Id
                             )
+                            if ($ErrorActionPreference -eq 'Stop') { & $emitResults }
                             $PSCmdlet.WriteError($ErrorRecord)
                             continue
                         }
 
-                        $Exception = [Exception]::new("Failed to retrieve device id '$($summary.Id)' while resolving name '$DeviceName': $errorMessage", $_.Exception)
-                        $ErrorRecord = [System.Management.Automation.ErrorRecord]::new(
-                            $Exception,
-                            'DeviceLookupFailed',
-                            [System.Management.Automation.ErrorCategory]::NotSpecified,
-                            $summary.Id
-                        )
-                        $PSCmdlet.ThrowTerminatingError($ErrorRecord)
-                    }
+                        if (-not $device.usersLoggedOn -or $device.usersLoggedOn.Count -eq 0) {
+                            Write-Verbose -Message "No logged-on users found for device '$($summary.DeviceName)' ($($summary.Id))."
+                            continue
+                        }
 
-                    if (-not $device) {
-                        $Exception = [Exception]::new("Managed device not found for id '$($summary.Id)' while resolving name '$DeviceName'.")
-                        $ErrorRecord = [System.Management.Automation.ErrorRecord]::new(
-                            $Exception,
-                            'DeviceNotFound',
-                            [System.Management.Automation.ErrorCategory]::ObjectNotFound,
-                            $summary.Id
-                        )
-                        $PSCmdlet.WriteError($ErrorRecord)
-                        continue
-                    }
-
-                    if (-not $device.usersLoggedOn -or $device.usersLoggedOn.Count -eq 0) {
-                        Write-Verbose -Message "No logged-on users found for device '$($summary.DeviceName)' ($($summary.Id))."
-                        continue
-                    }
-
-                    foreach ($entry in $device.usersLoggedOn) {
-                        $user = Resolve-EntraUserById -UserId $entry.userId
-                        [PSCustomObject]@{
-                            DeviceName        = $device.deviceName
-                            OperatingSystem   = $device.operatingSystem
-                            UserPrincipalName = $user.userPrincipalName
-                            DeviceId          = $device.id
-                            UserId            = $entry.userId
-                            LastLogonDateTime = [datetime]$entry.lastLogOnDateTime
+                        foreach ($entry in $device.usersLoggedOn) {
+                            $user = Resolve-EntraUserById -UserId $entry.userId
+                            $results.Add([PSCustomObject]@{
+                                    DeviceName        = $device.deviceName
+                                    OperatingSystem   = $device.operatingSystem
+                                    UserPrincipalName = $user.userPrincipalName
+                                    DeviceId          = $device.id
+                                    UserId            = $entry.userId
+                                    LastLogonDateTime = [datetime]$entry.lastLogOnDateTime
+                                })
                         }
                     }
                 }
-            }
 
-            { $_ -in 'ByUserPrincipalName', 'ByUserId' } {
-                # Resolve UPN to UserId if needed
-                if ($PSCmdlet.ParameterSetName -eq 'ByUserPrincipalName') {
-                    Write-Verbose -Message "Resolving UserPrincipalName '$UserPrincipalName' to UserId"
-                    $userUri = "https://graph.microsoft.com/v1.0/users/$UserPrincipalName"
-                    try {
-                        $userObj = Invoke-GraphGet -Uri $userUri
-                        $targetUserId = $userObj.id
-                        Write-Verbose -Message "Resolved to UserId: $targetUserId"
-                    } catch {
-                        $errorMessage = $_.Exception.Message
-                        if ($errorMessage -match 'Request_ResourceNotFound|NotFound|404') {
-                            $Exception = [Exception]::new("Could not resolve UserPrincipalName '$UserPrincipalName': $errorMessage", $_.Exception)
+                { $_ -in 'ByUserPrincipalName', 'ByUserId' } {
+                    # Resolve UPN to UserId if needed
+                    if ($PSCmdlet.ParameterSetName -eq 'ByUserPrincipalName') {
+                        Write-Verbose -Message "Resolving UserPrincipalName '$UserPrincipalName' to UserId"
+                        $userUri = "https://graph.microsoft.com/v1.0/users/$UserPrincipalName"
+                        try {
+                            $userObj = Invoke-GraphGet -Uri $userUri
+                            $targetUserId = $userObj.id
+                            Write-Verbose -Message "Resolved to UserId: $targetUserId"
+                        } catch {
+                            $errorMessage = $_.Exception.Message
+                            if ($errorMessage -match 'Request_ResourceNotFound|NotFound|404') {
+                                $Exception = [Exception]::new("Could not resolve UserPrincipalName '$UserPrincipalName': $errorMessage", $_.Exception)
+                                $ErrorRecord = [System.Management.Automation.ErrorRecord]::new(
+                                    $Exception,
+                                    'UserResolutionFailed',
+                                    [System.Management.Automation.ErrorCategory]::ObjectNotFound,
+                                    $UserPrincipalName
+                                )
+                                if ($ErrorActionPreference -eq 'Stop') { & $emitResults }
+                                $PSCmdlet.WriteError($ErrorRecord)
+                                return
+                            }
+
+                            $Exception = [Exception]::new("Failed to resolve UserPrincipalName '$UserPrincipalName': $errorMessage", $_.Exception)
                             $ErrorRecord = [System.Management.Automation.ErrorRecord]::new(
                                 $Exception,
-                                'UserResolutionFailed',
-                                [System.Management.Automation.ErrorCategory]::ObjectNotFound,
+                                'UserResolutionGraphRequestFailed',
+                                [System.Management.Automation.ErrorCategory]::NotSpecified,
                                 $UserPrincipalName
                             )
-                            $PSCmdlet.WriteError($ErrorRecord)
-                            return
+                            & $emitResults
+                            $PSCmdlet.ThrowTerminatingError($ErrorRecord)
                         }
-
-                        $Exception = [Exception]::new("Failed to resolve UserPrincipalName '$UserPrincipalName': $errorMessage", $_.Exception)
-                        $ErrorRecord = [System.Management.Automation.ErrorRecord]::new(
-                            $Exception,
-                            'UserResolutionGraphRequestFailed',
-                            [System.Management.Automation.ErrorCategory]::NotSpecified,
-                            $UserPrincipalName
-                        )
-                        $PSCmdlet.ThrowTerminatingError($ErrorRecord)
-                    }
-                } else {
-                    $targetUserId = $UserId
-                }
-
-                Write-Verbose -Message "Searching for devices where user '$targetUserId' has logged in"
-
-                # Get all managed devices with usersLoggedOn property.
-                # Invoke-GraphGet already handles pagination, so we query once and filter client-side.
-                $uri = "$baseUri`?`$select=id,deviceName,operatingSystem,usersLoggedOn"
-                $resp = Invoke-GraphGet -Uri $uri
-
-                $allDevices = @()
-                if ($null -ne $resp) {
-                    if ($null -ne $resp.value) {
-                        $allDevices = @($resp.value)
                     } else {
-                        $allDevices = @($resp)
+                        $targetUserId = $UserId
                     }
-                }
 
-                if ($allDevices.Count -eq 0) {
-                    Write-Verbose -Message "No managed devices found."
-                    return
-                }
+                    Write-Verbose -Message "Searching for devices where user '$targetUserId' has logged in"
 
-                Write-Verbose -Message "Checking $($allDevices.Count) managed devices for user logons"
+                    # Get all managed devices with usersLoggedOn property.
+                    # Invoke-GraphGet already handles pagination, so we query once and filter client-side.
+                    $uri = "$baseUri`?`$select=id,deviceName,operatingSystem,usersLoggedOn"
+                    $resp = Invoke-GraphGet -Uri $uri
 
-                $matchCount = 0
-                $seenResults = [System.Collections.Generic.HashSet[string]]::new()
-                foreach ($device in $allDevices) {
-                    # Check if target user is in the usersLoggedOn collection
-                    $userLogon = $device.usersLoggedOn | Where-Object -FilterScript { $_.userId -eq $targetUserId }
-                    if ($userLogon) {
-                        $latestUserLogon = $userLogon |
-                            Sort-Object -Property lastLogOnDateTime -Descending |
-                            Select-Object -First 1
-                        $logonTimestamp = [datetime]$latestUserLogon.lastLogOnDateTime
-                        $resultKey = "{0}|{1}|{2}" -f $device.id, $targetUserId, $logonTimestamp.ToString('o')
-                        if (-not $seenResults.Add($resultKey)) {
-                            continue
-                        }
-
-                        $matchCount++
-                        $user = Resolve-EntraUserById -UserId $targetUserId
-                        [PSCustomObject]@{
-                            DeviceName        = $device.deviceName
-                            OperatingSystem   = $device.operatingSystem
-                            UserPrincipalName = $user.userPrincipalName
-                            DeviceId          = $device.id
-                            UserId            = $targetUserId
-                            LastLogonDateTime = $logonTimestamp
+                    $allDevices = @()
+                    if ($null -ne $resp) {
+                        if ($null -ne $resp.value) {
+                            $allDevices = @($resp.value)
+                        } else {
+                            $allDevices = @($resp)
                         }
                     }
-                }
 
-                if ($matchCount -eq 0) {
-                    Write-Verbose -Message "No devices found where user '$targetUserId' has logged in."
+                    if ($allDevices.Count -eq 0) {
+                        Write-Verbose -Message "No managed devices found."
+                        return
+                    }
+
+                    Write-Verbose -Message "Checking $($allDevices.Count) managed devices for user logons"
+
+                    $matchCount = 0
+                    $seenResults = [System.Collections.Generic.HashSet[string]]::new()
+                    foreach ($device in $allDevices) {
+                        # Check if target user is in the usersLoggedOn collection
+                        $userLogon = $device.usersLoggedOn | Where-Object -FilterScript { $_.userId -eq $targetUserId }
+                        if ($userLogon) {
+                            $latestUserLogon = $userLogon |
+                                Sort-Object -Property { ([datetime]$_.lastLogOnDateTime).ToUniversalTime() } -Descending |
+                                Select-Object -First 1
+                            $logonTimestamp = [datetime]$latestUserLogon.lastLogOnDateTime
+                            $resultKey = "{0}|{1}|{2}" -f $device.id, $targetUserId, $logonTimestamp.ToString('o')
+                            if (-not $seenResults.Add($resultKey)) {
+                                continue
+                            }
+
+                            $matchCount++
+                            $user = Resolve-EntraUserById -UserId $targetUserId
+                            $results.Add([PSCustomObject]@{
+                                    DeviceName        = $device.deviceName
+                                    OperatingSystem   = $device.operatingSystem
+                                    UserPrincipalName = $user.userPrincipalName
+                                    DeviceId          = $device.id
+                                    UserId            = $targetUserId
+                                    LastLogonDateTime = $logonTimestamp
+                                })
+                        }
+                    }
+
+                    if ($matchCount -eq 0) {
+                        Write-Verbose -Message "No devices found where user '$targetUserId' has logged in."
+                    }
                 }
             }
+        } catch {
+            & $emitResults
+            throw
         }
     } # Process
+
+    end {
+        & $emitResults
+    }
 } # Cmdlet
