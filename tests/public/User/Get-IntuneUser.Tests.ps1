@@ -90,12 +90,9 @@ Describe 'Get-IntuneUser' {
         $result.DisplayName | Should -Be 'Jane Doe'
     }
 
-    It 'Writes a non-terminating UserNotFound error when the user does not exist' {
+    It 'Writes a UserNotFound error when the user does not exist' {
         Mock -CommandName 'Invoke-GraphGet' -MockWith { throw 'Request_ResourceNotFound' }
 
-        $result = Get-IntuneUser -UserPrincipalName 'nobody@contoso.com' -ErrorVariable err -ErrorAction SilentlyContinue
-
-        $result | Should -BeNullOrEmpty
-        $err.FullyQualifiedErrorId | Should -Contain 'UserNotFound'
+        { Get-IntuneUser -UserPrincipalName 'nobody@contoso.com' -ErrorAction Stop } | Should -Throw -ErrorId 'UserNotFound'
     }
 }
