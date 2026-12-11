@@ -1,7 +1,7 @@
 #SkipTest:PublicHelpLink:GitHub Pages is the canonical documentation site for this module
 #Requires -Modules @{ ModuleName = 'Microsoft.Graph.Authentication'; ModuleVersion = '2.28.0' }
 
-function Get-IntuneUser {
+function Get-EntraUser {
     <#
     .SYNOPSIS
     Looks up an Entra ID user and returns standard information and, optionally, group memberships.
@@ -30,17 +30,17 @@ function Get-IntuneUser {
 
     .EXAMPLE
     Connect-MgGraph -Scopes "User.Read.All","GroupMember.Read.All"
-    Get-IntuneUser -UserPrincipalName "<UserPrincipalName>"
+    Get-EntraUser -UserPrincipalName "<UserPrincipalName>"
 
     Returns standard information about the user.
 
     .EXAMPLE
-    Get-IntuneUser -UserPrincipalName "<UserPrincipalName>" -IncludeGroups | Select-Object -ExpandProperty Groups
+    Get-EntraUser -UserPrincipalName "<UserPrincipalName>" -IncludeGroups | Select-Object -ExpandProperty Groups
 
     Lists the groups the user is a direct member of.
 
     .EXAMPLE
-    Get-IntuneUser -UserId "c1f5d1d7-2d2b-4d8c-9f0a-0d2a3d1e2f3a" -Transitive
+    Get-EntraUser -UserId "c1f5d1d7-2d2b-4d8c-9f0a-0d2a3d1e2f3a" -Transitive
 
     Returns the user with nested group memberships.
 
@@ -48,7 +48,7 @@ function Get-IntuneUser {
     System.String (UserId or UserPrincipalName via pipeline/property name)
 
     .OUTPUTS
-    PSCustomObject with the following properties
+    PSCustomObject with type name Entra.User and the following properties
     - Id, DisplayName, UserPrincipalName, Mail, GivenName, Surname
     - JobTitle, Department, CompanyName, OfficeLocation, UsageLocation
     - AccountEnabled, UserType, CreatedDateTime, OnPremisesSyncEnabled, LastPasswordChangeDateTime
@@ -56,7 +56,10 @@ function Get-IntuneUser {
     - Groups (with -IncludeGroups or -Transitive)
 
     .LINK
-    https://hjorslev.github.io/IntuneOperator/Functions/User/Get-IntuneUser/
+    https://hjorslev.github.io/IntuneOperator/Functions/Entra/Get-EntraUser/
+
+    .LINK
+    Get-EntraUserGroupMembership
 
     .NOTES
     Uses Microsoft Graph /v1.0 endpoints.
@@ -95,7 +98,6 @@ function Get-IntuneUser {
     begin {
         $baseUri = 'https://graph.microsoft.com/v1.0/users'
         $select = 'id,displayName,userPrincipalName,mail,givenName,surname,jobTitle,department,companyName,officeLocation,usageLocation,accountEnabled,userType,createdDateTime,onPremisesSyncEnabled,lastPasswordChangeDateTime'
-        $groupSelect = 'id,displayName,groupTypes,securityEnabled,mailEnabled'
     }
 
     process {
@@ -123,7 +125,7 @@ function Get-IntuneUser {
             return
         }
 
-        $summary = ConvertTo-IntuneUserSummary -User $graphUser
+        $summary = ConvertTo-EntraUserSummary -User $graphUser
 
         try {
             $manager = Invoke-GraphGet -Uri "$baseUri/$($summary.Id)/manager?`$select=id,displayName,userPrincipalName"
@@ -140,9 +142,8 @@ function Get-IntuneUser {
         Add-Member -InputObject $summary -MemberType NoteProperty -Name 'Manager' -Value $managerValue
 
         if ($IncludeGroups -or $Transitive) {
-            $relation = if ($Transitive) { 'transitiveMemberOf' } else { 'memberOf' }
             try {
-                $response = Invoke-GraphGet -Uri "$baseUri/$($summary.Id)/$relation/microsoft.graph.group?`$select=$groupSelect"
+                $groups = @(Get-EntraUserGroupMembership -UserId $summary.Id -Transitive:$Transitive -ErrorAction Stop)
             } catch {
                 $ErrorRecord = [System.Management.Automation.ErrorRecord]::new(
                     [Exception]::new("Failed to retrieve group memberships for '$identifier': $($_.Exception.Message)", $_.Exception),
@@ -153,7 +154,6 @@ function Get-IntuneUser {
                 $PSCmdlet.ThrowTerminatingError($ErrorRecord)
             }
 
-            $groups = @($response.value | Where-Object { $null -ne $_ } | ConvertTo-IntuneGroupSummary | Sort-Object -Property DisplayName)
             Add-Member -InputObject $summary -MemberType NoteProperty -Name 'Groups' -Value $groups
         }
 

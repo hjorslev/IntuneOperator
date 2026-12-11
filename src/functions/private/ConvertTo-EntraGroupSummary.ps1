@@ -1,4 +1,4 @@
-function ConvertTo-IntuneGroupSummary {
+function ConvertTo-EntraGroupSummary {
     <#
     .SYNOPSIS
     Converts a Microsoft Graph group object to a summary object.
@@ -11,7 +11,7 @@ function ConvertTo-IntuneGroupSummary {
     The group object returned by Microsoft Graph.
 
     .EXAMPLE
-    ConvertTo-IntuneGroupSummary -Group $graphGroup
+    ConvertTo-EntraGroupSummary -Group $graphGroup
 
     .INPUTS
     PSObject
@@ -20,7 +20,7 @@ function ConvertTo-IntuneGroupSummary {
     PSCustomObject
 
     .NOTES
-    Part of the Intune User helper functions.
+    Part of the Entra user helper functions.
     #>
 
     [OutputType([PSCustomObject])]

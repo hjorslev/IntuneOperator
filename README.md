@@ -24,8 +24,6 @@ Here is a list of example that are typical use cases for the module.
 
 ### Example 1: Get-IntuneDeviceLogin
 
-As of March 2026, the module has five cmdlets: `Get-IntuneDeviceLogin`, `Get-IntuneLapsPassword`, `Get-IntuneUser`, `Get-IntuneRemediationSummary` and `Get-IntuneRemediationDeviceStatus`.
-
 `Get-IntuneDeviceLogin` returns results sorted by `LastLogonDateTime`, newest first.
 
 ```powershell
@@ -129,16 +127,26 @@ You can also pipe from `Get-IntuneRemediationSummary` to only inspect remediatio
 Get-IntuneRemediationSummary | Where-Object WithIssues -gt 0 | Get-IntuneRemediationDeviceStatus
 ```
 
-### Example 4: Get-IntuneUser
+### Example 4: Get-EntraUser
 
 Look up a user and list group memberships (add `-Transitive` for nested groups). The manager is always included.
 
 ```powershell
-Get-IntuneUser -UserPrincipalName jane.doe@contoso.com -IncludeGroups |
+Get-EntraUser -UserPrincipalName jane.doe@contoso.com -IncludeGroups |
     Select-Object -ExpandProperty Groups
 ```
 
 Requires the `User.Read.All` and `GroupMember.Read.All` scopes.
+
+Use `Get-EntraUserGroupMembership` to list groups independently:
+
+```powershell
+Get-EntraUserGroupMembership -UserPrincipalName jane.doe@contoso.com -Transitive
+```
+
+The standalone lookup also requires `User.Read.All` and `GroupMember.Read.All`.
+
+Breaking change: `Get-EntraUser` replaces `Get-IntuneUser`, and its output type name is now `Entra.User` instead of `Intune.User`.
 
 ## Acknowledgements
 
