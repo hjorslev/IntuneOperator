@@ -96,6 +96,6 @@ Describe 'Get-IntuneUser' {
         $result = Get-IntuneUser -UserPrincipalName 'nobody@contoso.com' -ErrorVariable err -ErrorAction SilentlyContinue
 
         $result | Should -BeNullOrEmpty
-        $err[0].FullyQualifiedErrorId | Should -Match 'UserNotFound'
+        $err.FullyQualifiedErrorId | Should -Contain 'UserNotFound'
     }
 }

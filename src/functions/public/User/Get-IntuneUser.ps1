@@ -30,12 +30,12 @@ function Get-IntuneUser {
 
     .EXAMPLE
     Connect-MgGraph -Scopes "User.Read.All","GroupMember.Read.All"
-    Get-IntuneUser -UserPrincipalName "jane.doe@contoso.com"
+    Get-IntuneUser -UserPrincipalName "<UserPrincipalName>"
 
     Returns standard information about the user.
 
     .EXAMPLE
-    Get-IntuneUser -UserPrincipalName "jane.doe@contoso.com" -IncludeGroups | Select-Object -ExpandProperty Groups
+    Get-IntuneUser -UserPrincipalName "<UserPrincipalName>" -IncludeGroups | Select-Object -ExpandProperty Groups
 
     Lists the groups the user is a direct member of.
 
