@@ -59,11 +59,11 @@ Describe 'Get-EntraGroupMember' {
 
             Get-EntraGroupMember -GroupName $testGroupName | Out-Null
 
-            Assert-MockCalled -CommandName 'Resolve-EntraGroupByName' -Times 1 -Exactly -Scope It
-            Assert-MockCalled -CommandName 'Invoke-GraphGet' -Times 1 -Exactly -Scope It
-            Assert-MockCalled -CommandName 'Invoke-GraphGet' -ParameterFilter {
+            Should -Invoke 'Resolve-EntraGroupByName' -Times 1 -Exactly -Scope It
+            Should -Invoke 'Invoke-GraphGet' -Times 1 -Exactly -Scope It
+            Should -Invoke 'Invoke-GraphGet' -Times 1 -Exactly -ParameterFilter {
                 $Uri -match [regex]::Escape("/groups/$($mockGroup.id)/members")
-            } -Times 1 -Exactly -Scope It
+            }
         }
 
         It 'Should accept GroupName from pipeline by property name' {
@@ -88,7 +88,7 @@ Describe 'Get-EntraGroupMember' {
             $result | Should -BeNullOrEmpty
             $groupNotFoundError | Should -Not -BeNullOrEmpty
             $groupNotFoundError[0].FullyQualifiedErrorId | Should -Match 'GroupNotFound'
-            Assert-MockCalled -CommandName 'Invoke-GraphGet' -Times 0 -Exactly -Scope It
+            Should -Invoke 'Invoke-GraphGet' -Times 0 -Exactly -Scope It
         }
     }
 
@@ -110,7 +110,7 @@ Describe 'Get-EntraGroupMember' {
             Mock -CommandName 'Invoke-GraphGet' -MockWith { throw 'Forbidden: 403' }
 
             { Get-EntraGroupMember -GroupName 'HR-Admins' -ErrorAction SilentlyContinue | Out-Null } | Should -Not -Throw
-            Assert-MockCalled -CommandName 'Invoke-GraphGet' -Times 1 -Exactly -Scope It
+            Should -Invoke 'Invoke-GraphGet' -Times 1 -Exactly -Scope It
         }
     }
 }

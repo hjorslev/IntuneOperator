@@ -23,6 +23,9 @@ function Get-EntraGroupMember {
 
     .NOTES
     Requires Group.Read.All scope.
+
+    .LINK
+    https://hjorslev.github.io/IntuneOperator/Functions/Entra/Get-EntraGroupMember/
     #>
 
     [OutputType([PSCustomObject])]

@@ -59,7 +59,7 @@ function Get-EntraUser {
     https://hjorslev.github.io/IntuneOperator/Functions/Entra/Get-EntraUser/
 
     .LINK
-    Get-EntraUserGroupMembership
+    https://hjorslev.github.io/IntuneOperator/Functions/Entra/Get-EntraUserGroupMembership/
 
     .NOTES
     Uses Microsoft Graph /v1.0 endpoints.

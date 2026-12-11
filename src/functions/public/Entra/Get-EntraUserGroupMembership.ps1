@@ -18,7 +18,7 @@ function Get-EntraUserGroupMembership {
     Includes nested group memberships.
 
     .EXAMPLE
-    Get-EntraUserGroupMembership -UserPrincipalName 'jane.doe@contoso.com'
+    Get-EntraUserGroupMembership -UserPrincipalName '<UserPrincipalName>'
 
     Returns the user's direct groups.
 
@@ -34,7 +34,10 @@ function Get-EntraUserGroupMembership {
     PSCustomObject with Id, DisplayName, GroupType and IsDynamic, sorted by DisplayName.
 
     .LINK
-    Get-EntraUser
+    https://hjorslev.github.io/IntuneOperator/Functions/Entra/Get-EntraUserGroupMembership/
+
+    .LINK
+    https://hjorslev.github.io/IntuneOperator/Functions/Entra/Get-EntraUser/
     #>
 
     [OutputType([PSCustomObject])]
