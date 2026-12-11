@@ -110,7 +110,7 @@ function Get-EntraGroupMember {
                     }
 
                     $memberType = $null
-                    if ($member.PSObject.Properties.Name -contains '@odata.type') {
+                    if ($null -ne $member.'@odata.type') {
                         $memberType = [string]$member.'@odata.type'
                         if ($memberType -like '#microsoft.graph.*') {
                             $memberType = $memberType.Substring('#microsoft.graph.'.Length)
