@@ -1,4 +1,4 @@
-function ConvertTo-IntuneUserSummary {
+function ConvertTo-EntraUserSummary {
     <#
     .SYNOPSIS
     Converts a Microsoft Graph user object to a summary object.
@@ -11,7 +11,7 @@ function ConvertTo-IntuneUserSummary {
     The user object returned by Microsoft Graph.
 
     .EXAMPLE
-    ConvertTo-IntuneUserSummary -User $graphUser
+    ConvertTo-EntraUserSummary -User $graphUser
 
     .INPUTS
     PSObject
@@ -20,7 +20,7 @@ function ConvertTo-IntuneUserSummary {
     PSCustomObject
 
     .NOTES
-    Part of the Intune User helper functions.
+    Part of the Entra user helper functions.
     #>
 
     [OutputType([PSCustomObject])]
@@ -33,7 +33,7 @@ function ConvertTo-IntuneUserSummary {
 
     process {
         [PSCustomObject]@{
-            PSTypeName                 = 'Intune.User'
+            PSTypeName                 = 'Entra.User'
             Id                         = Get-FirstPropertyValue -InputObject $User -PropertyNames 'id'
             DisplayName                = Get-FirstPropertyValue -InputObject $User -PropertyNames 'displayName'
             UserPrincipalName          = Get-FirstPropertyValue -InputObject $User -PropertyNames 'userPrincipalName'
