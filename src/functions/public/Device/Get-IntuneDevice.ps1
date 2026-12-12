@@ -54,7 +54,7 @@ function Get-IntuneDevice {
     System.String (DeviceId, DeviceName, or UserPrincipalName via pipeline/property name)
 
     .OUTPUTS
-    PSCustomObject containing:
+    PSCustomObject containing the following properties
     DeviceName, PrimaryUser, DeviceManufacturer, DeviceModel, OperatingSystem, SerialNumber,
     Compliance, LastSyncDateTime, DeviceId, ManagementName, AzureADRegistered, AzureADDeviceId,
     EnrollmentProfile, EnrolledDateTime, OperatingSystemVersion, OperatingSystemLanguage,
