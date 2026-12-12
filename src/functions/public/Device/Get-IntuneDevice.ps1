@@ -7,8 +7,16 @@ function Get-IntuneDevice {
     Retrieves Intune managed device details by DeviceId, DeviceName, or primary user UPN.
 
     .DESCRIPTION
-    Queries Microsoft Graph (beta) for managed device details and returns a compact device summary.
+    Queries Microsoft Graph (beta) for managed device details.
     Supports lookup by managed device ID, by device name, or by the primary user's UPN.
+    Name and user lookups make an additional request per matching device. Some values depend on
+    the device platform and what the device reports. The activation lock bypass code is sensitive.
+    EnrolledBy, subscription status, operating system SKU, and TPM manufacturer version are not
+    included because their correspondence to documented Graph properties has not been established.
+    SecurityPatchLevel is the Android security patch level reported by Graph.
+    ManagementAgent is the Graph management agent type. IntuneManaged* properties report
+    Graph's ConfigMgr client enabled features: true means managed by Intune, false means
+    not managed by Intune, and an absent value remains null. They are not policy history.
 
     Requires an authenticated Graph session with appropriate scopes.
 
@@ -46,15 +54,25 @@ function Get-IntuneDevice {
     System.String (DeviceId, DeviceName, or UserPrincipalName via pipeline/property name)
 
     .OUTPUTS
-    PSCustomObject with the following properties
-    - DeviceName (string)
-    - PrimaryUser (string)
-    - DeviceManufacturer (string)
-    - DeviceModel (string)
-    - OperatingSystem (string)
-    - SerialNumber (string)
-    - Compliance (string)
-    - LastSyncDateTime (datetime)
+    PSCustomObject containing:
+    DeviceName, PrimaryUser, DeviceManufacturer, DeviceModel, OperatingSystem, SerialNumber,
+    Compliance, LastSyncDateTime, DeviceId, ManagementName, AzureADRegistered, AzureADDeviceId,
+    EnrollmentProfile, EnrolledDateTime, OperatingSystemVersion, OperatingSystemLanguage,
+    OperatingSystemEdition, SecurityPatchLevel, SubscriberCarrier, CellularTechnology,
+    WiFiMacAddress, EthernetMacAddress, Iccid, IPAddressV4, SubnetAddress, WiredIPv4Addresses,
+    TotalStorageSpaceInBytes, FreeStorageSpaceInBytes, PhysicalMemoryInBytes, Imei, Meid,
+    ProcessorArchitecture, PhoneNumber, TpmSpecificationVersion, TpmManufacturer, TpmVersion,
+    SystemManagementBIOSVersion, ActivationLockBypassCode, EasActivated, EasDeviceId,
+    EasActivationDateTime, IsSupervised, IsEncrypted, JailBroken, ManagementAgent,
+    IntuneManagedInventory, IntuneManagedModernApps, IntuneManagedResourceAccess,
+    IntuneManagedDeviceConfiguration, IntuneManagedCompliancePolicy,
+    IntuneManagedWindowsUpdateForBusiness, IntuneManagedEndpointProtection, and
+    IntuneManagedOfficeApps, ManagedDeviceOwnerType, JoinType, DeviceEnrollmentType,
+    ManagementState, DeviceCategoryDisplayName, ComplianceGracePeriodExpirationDateTime,
+    and AutopilotEnrolled.
+    Storage and memory sizes are in bytes; WiredIPv4Addresses is a collection.
+    LastSyncDateTime, EnrolledDateTime, EasActivationDateTime, and
+    ComplianceGracePeriodExpirationDateTime are datetime values when present.
 
     .LINK
     https://hjorslev.github.io/IntuneOperator/Functions/Device/Get-IntuneDevice/
@@ -99,15 +117,26 @@ function Get-IntuneDevice {
 
     begin {
         $baseUri = 'https://graph.microsoft.com/beta/deviceManagement/managedDevices'
-        # Request only fields needed for enrichment + output mapping.
-        $select = 'deviceName,userPrincipalName,manufacturer,model,operatingSystem,serialNumber,complianceState,lastSyncDateTime'
+        $select = @(
+            'id', 'deviceName', 'userPrincipalName', 'manufacturer', 'model', 'operatingSystem',
+            'serialNumber', 'complianceState', 'lastSyncDateTime', 'managedDeviceName',
+            'azureADRegistered', 'azureADDeviceId', 'enrollmentProfileName', 'enrolledDateTime',
+            'osVersion', 'androidSecurityPatchLevel', 'hardwareInformation', 'subscriberCarrier',
+            'wiFiMacAddress', 'ethernetMacAddress', 'iccid', 'totalStorageSpaceInBytes',
+            'freeStorageSpaceInBytes', 'physicalMemoryInBytes', 'imei', 'meid',
+            'processorArchitecture', 'phoneNumber', 'activationLockBypassCode', 'easActivated',
+            'easDeviceId', 'easActivationDateTime', 'isSupervised', 'isEncrypted', 'jailBroken',
+            'managementAgent', 'configurationManagerClientEnabledFeatures', 'managedDeviceOwnerType',
+            'joinType', 'deviceEnrollmentType', 'managementState', 'deviceCategoryDisplayName',
+            'complianceGracePeriodExpirationDateTime', 'autopilotEnrolled'
+        ) -join ','
     }
 
     process {
         switch ($PSCmdlet.ParameterSetName) {
             'ById' {
                 Write-Verbose -Message "Resolving managed device by id: $DeviceId"
-                $uri = "$baseUri/$DeviceId?`$select=$select"
+                $uri = "$baseUri/${DeviceId}?`$select=$select"
                 try {
                     $device = Invoke-GraphGet -Uri $uri
                 } catch {
@@ -197,14 +226,12 @@ function Get-IntuneDevice {
                         continue
                     }
 
-                    # Resolve-IntuneDeviceByName already returns selected managed device fields.
                     foreach ($device in $deviceSummaries) {
                         if (-not $device) {
                             continue
                         }
 
-                        # Map to public output contract.
-                        ConvertTo-IntuneDeviceSummary -Device $device
+                        Get-IntuneDevice -DeviceId $device.id -ErrorAction Stop
                     }
                 }
             }
@@ -252,14 +279,12 @@ function Get-IntuneDevice {
                     return
                 }
 
-                # Resolve-IntuneDeviceByUser already returns selected managed device fields.
                 foreach ($device in $deviceSummaries) {
                     if (-not $device) {
                         continue
                     }
 
-                    # Map to public output contract.
-                    ConvertTo-IntuneDeviceSummary -Device $device
+                    Get-IntuneDevice -DeviceId $device.id -ErrorAction Stop
                 }
             }
         }
