@@ -22,6 +22,54 @@ Import-Module -Name IntuneOperator
 
 Here is a list of example that are typical use cases for the module.
 
+### Get-IntuneDevice
+
+```powershell
+Connect-MgGraph -Scopes 'DeviceManagementManagedDevices.Read.All'
+Get-IntuneDevice -DeviceName PC-001 | Format-List
+```
+
+The output includes the existing device summary and available system, enrollment, operating system,
+network, storage, hardware, and conditional access properties. Run `Get-Help Get-IntuneDevice -Full`
+for the property list. Storage and memory values are in bytes. Some values may be missing depending
+on the device and platform. Name and primary-user searches require an additional Graph request per
+matching device. The result can contain the **sensitive activation lock bypass code**.
+`SecurityPatchLevel` reports the Android security patch level.
+The output also includes ownership (`ManagedDeviceOwnerType`), `JoinType`,
+`DeviceEnrollmentType`, `ManagementState`, `DeviceCategoryDisplayName`,
+`ComplianceGracePeriodExpirationDateTime`, and `AutopilotEnrolled`. Values depend on what
+Graph reports for the device.
+
+`ManagementAgent` is the Graph management agent type; `configurationManagerClientMdm` and
+`configurationManagerClientMdmEas` indicate Configuration Manager and MDM management.
+The `IntuneManaged*` fields expose Graph's ConfigMgr client enabled features. `True` means
+managed by Intune; `False` means not managed by Intune. A missing value remains `$null` and
+does not establish the workload authority. These are reported values, not transition history
+or a guarantee of an exact match to the portal. For example:
+
+```powershell
+Get-IntuneDevice -DeviceName PC-001 |
+    Select-Object DeviceName, ManagementAgent, IntuneManaged* | Format-List
+```
+
+```text
+DeviceName                           : PC-001
+ManagementAgent                      : configurationManagerClientMdm
+IntuneManagedInventory               : False
+IntuneManagedModernApps              : True
+IntuneManagedResourceAccess          : False
+IntuneManagedDeviceConfiguration     : True
+IntuneManagedCompliancePolicy        : True
+IntuneManagedWindowsUpdateForBusiness : False
+IntuneManagedEndpointProtection      : True
+IntuneManagedOfficeApps              : False
+```
+
+The portal's Enrolled by, subscription status, OS SKU, and TPM manufacturer version are not included:
+their correspondence to documented Graph properties has not been established. In particular, the
+primary user must not be assumed to be the enrolling user. `IPAddressV4`, `SubnetAddress`, and the
+TPM fields retain the names and meanings of the Graph hardware properties.
+
 ### Example 1: Get-IntuneDeviceLogin
 
 `Get-IntuneDeviceLogin` returns results sorted by `LastLogonDateTime`, newest first.
